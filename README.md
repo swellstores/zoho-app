@@ -176,3 +176,7 @@ swell inspect functions --app=.
 - For a full connect test, register a Zoho API client whose redirect URI is the one shown on the Zoho page of the test store.
 
 **Where things are:** `functions/` (event, cron, the webhook route and shared code), `frontend/` (the Zoho page), `models/` (app collections and order and shipment fields), `content/` (sidebar entry and order views), `settings/`, `test/unit/`, `assets/` (icon and screenshots). Architecture, design decisions and Zoho quirks are described in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

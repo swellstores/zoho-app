@@ -1,5 +1,6 @@
 {
 	"description": "Sync orders and stock with Zoho Books & Inventory",
+	"repository_url": "https://github.com/swellstores/zoho-app",
 	"id": "zoho",
 	"name": "Zoho",
 	"type": "integration",
