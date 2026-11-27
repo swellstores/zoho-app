@@ -6,7 +6,7 @@
 	"type": "integration",
 	"support_email": "support@swell.is",
 	"documentation_url": "https://developers.swell.is/app-guides/zoho",
-	"version": "1.0.7",
+	"version": "1.0.8",
 	"permissions": [
 		"read_settings",
 		"write_products",
