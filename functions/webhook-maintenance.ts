@@ -8,8 +8,12 @@ export const config: SwellConfig = {
   },
 };
 
+// Functions time out at 10s; the prune stops in time to finish its last delete.
+const RUN_BUDGET_MS = 7000;
+
 export default async function (req: SwellRequest) {
+  const start = Date.now();
   const ctx: AppContext = { swell: req.swell, appId: req.appId, storeId: req.store.id };
   await retryStuckEvents(ctx);
-  await pruneEvents(ctx);
+  await pruneEvents(ctx, Date.now(), start + RUN_BUDGET_MS);
 }

@@ -28,6 +28,10 @@ export interface OrderZohoState {
   zoho_shipping_claimed_at?: string | null;
 }
 
+// Chained runs that stopped at their budget. Past this the order is left to
+// the retry job, so a run that makes no progress cannot chain forever.
+export const MAX_CONTINUATIONS = 6;
+
 export function stateOf(order: Record<string, any>, appId: string): OrderZohoState {
   return order?.$app?.[appId] ?? {};
 }

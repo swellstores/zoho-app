@@ -142,6 +142,18 @@ describe("product-backfill function (hourly) and the scheduled background work",
     expect(zohoApi.fetchMock).not.toHaveBeenCalled();
   });
 
+  it("a scheduled run a few seconds early still does the work", async () => {
+    fakeZoho({ items: ZOHO_ITEMS });
+    const store = storeWith({
+      stock_catchup: RUNNING,
+      webhook_public_key: PUBLIC_KEY,
+      webhook_checked_at: new Date().toISOString(),
+      date_next_work: new Date(Date.now() + 3000).toISOString(),
+    });
+    await expect(runBackgroundWork({ ...store.ctx, publicKey: PUBLIC_KEY }, "schedule")).resolves.toEqual({ ran: true, next: null });
+    expect(store.connection()).toMatchObject({ stock_catchup: { status: "done" } });
+  });
+
   it("the hourly cron takes over a scheduled run that was lost", async () => {
     fakeZoho({ items: ZOHO_ITEMS });
     const store = storeWith({

@@ -23,6 +23,8 @@ const NEXT_BATCH_MS = 20 * 1000;
 const RETRY_AFTER_ERROR_MS = 15 * 60 * 1000;
 // A scheduled run this late was lost; the hourly cron takes it over.
 const OVERDUE_MS = 5 * 60 * 1000;
+// A scheduled run may come a little early.
+const EARLY_MS = 5 * 1000;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -60,8 +62,9 @@ export async function runBackgroundWork(
 
   const due = connection.date_next_work ? Date.parse(connection.date_next_work) : null;
   if (trigger === 'schedule') {
-    // Cleared or moved since this run was scheduled
-    if (due === null || due > start) return { ran: false };
+    // Cleared or moved since this run was scheduled (a run a few seconds early
+    // still counts: nothing else is scheduled until it saves)
+    if (due === null || due > start + EARLY_MS) return { ran: false };
   } else if (due !== null && due > start - OVERDUE_MS) {
     // The scheduled run has it, a run holds it, or the work is paused
     return { ran: false };

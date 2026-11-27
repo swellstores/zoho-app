@@ -13,11 +13,12 @@ export const config: SwellConfig = {
 };
 
 export default async function (req: SwellRequest) {
+  const start = Date.now();
   const settings = await req.swell.settings();
   if (settings?.sync?.orders === false) return;
 
   const ctx: AppContext = { swell: req.swell, appId: req.appId, storeId: req.store.id };
   const zoho = await createZohoClient(ctx);
   if (!zoho) return;
-  await retryOrderWhenDue(ctx, zoho, req.data.id);
+  await retryOrderWhenDue(ctx, zoho, req.data.id, start);
 }

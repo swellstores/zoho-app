@@ -7,7 +7,7 @@ import { zohoWebUrl } from '../zoho/web';
 import { reverseOrder } from './cancel';
 import { adoptPayment, zohoPaymentMode } from './payments';
 import { buildOrderDocument, zohoDate, type SwellOrder } from './document';
-import { saveState, stateOf, type Checkpoint, type OrderZohoState } from './state';
+import { MAX_CONTINUATIONS, saveState, stateOf, type Checkpoint, type OrderZohoState } from './state';
 
 // Failed orders are retried after 10 min, 20 min, 40 min … capped at a day.
 const RETRY_BASE_MS = 10 * 60 * 1000;
@@ -294,11 +294,17 @@ export async function syncOrder(
       throw error;
     }
     if (error instanceof OrderContinueError) {
+      const continuations = (state.zoho_continuations ?? 0) + 1;
       await saveState(ctx, order.id, {
         zoho_status: 'pending',
-        zoho_retry_at: new Date(Date.now() + 60 * 1000).toISOString(),
+        // Past the chain's limit the order isn't finishing run to run: the
+        // scheduled retry backs off like a failure instead of every minute.
+        zoho_retry_at:
+          continuations > MAX_CONTINUATIONS
+            ? nextRetryAt(continuations - MAX_CONTINUATIONS)
+            : new Date(Date.now() + 60 * 1000).toISOString(),
         zoho_claimed_at: null,
-        zoho_continuations: (state.zoho_continuations ?? 0) + 1,
+        zoho_continuations: continuations,
       });
       throw error;
     }

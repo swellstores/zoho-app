@@ -397,6 +397,15 @@ describe("webhook maintenance", () => {
     expect(store.events().map((e) => e.id)).toEqual(["old-waiting", "recent"]);
   });
 
+  it("stops pruning at the deadline it is given", async () => {
+    const store = createFakeStore({ connection: CONNECTED });
+    for (let i = 0; i < 60; i++) store.events().push({ id: `e${i}`, status: "processed", date_created: old(15 * 24 * 60) });
+
+    // A deadline already passed: one batch, then stop
+    expect(await pruneEvents(store.ctx, Date.now(), Date.now() - 1)).toBe(25);
+    expect(store.events()).toHaveLength(35);
+  });
+
   it("keeps deleting in batches until the time budget, so an hourly run keeps up", async () => {
     const store = createFakeStore({ connection: CONNECTED });
     for (let i = 0; i < 60; i++) store.events().push({ id: `e${i}`, status: "processed", date_created: old(15 * 24 * 60) });

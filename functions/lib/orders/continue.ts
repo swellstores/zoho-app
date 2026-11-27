@@ -1,11 +1,9 @@
 import type { AppContext } from '../swell-client';
 import { ZohoRateLimitError, type ZohoClient } from '../zoho/client';
-import { stateOf } from './state';
+import { MAX_CONTINUATIONS, stateOf } from './state';
 import { OrderBusyError, OrderContinueError, syncOrder } from './sync';
 
-// Chained runs that stopped at their budget. Past this the order is left to
-// the retry job, so a run that makes no progress cannot chain forever.
-export const MAX_CONTINUATIONS = 6;
+export { MAX_CONTINUATIONS };
 
 /** An order a run stopped at its time budget and that no run holds now. */
 export function awaitsContinuation(order: Record<string, any> | null | undefined, appId: string): boolean {
