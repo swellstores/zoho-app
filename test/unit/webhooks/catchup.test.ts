@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import productBackfillFunction from "../../../functions/product-backfill";
+import { config as backgroundWorkConfig } from "../../../functions/background-work";
+import productBackfillFunction, { config as productBackfillConfig } from "../../../functions/product-backfill";
+import { runBackgroundWork } from "../../../functions/lib/background";
 import { runStockCatchup } from "../../../functions/lib/webhooks/catchup";
 import { jsonResponse } from "../../helpers/fake-connection-store";
 import { CONNECTED_INVENTORY, createFakeStore, fakeZoho, PUBLIC_KEY } from "../../helpers/fake-store";
@@ -90,8 +92,8 @@ describe("runStockCatchup", () => {
   });
 });
 
-describe("product-backfill function", () => {
-  it("repairs the webhooks after a new install, then refreshes the stock the next minute", async () => {
+describe("product-backfill function (hourly) and the scheduled background work", () => {
+  it("repairs the webhooks after a new install, then refreshes the stock in a scheduled run", async () => {
     const zohoApi = fakeZoho({
       items: ZOHO_ITEMS,
       settingsUpdate: true,
@@ -107,10 +109,64 @@ describe("product-backfill function", () => {
     expect(zohoApi.webhooks[0].url).toBe("https://swell-apps.swell.store/functions/zoho/zoho-webhook");
     expect(store.connection()).toMatchObject({ webhook_public_key: PUBLIC_KEY, stock_catchup: { status: "running" } });
     expect(variantStock(store, "v1")).toBe(5);
+    // The refresh is left to the scheduled run, about 20 seconds later
+    const due = Date.parse(store.connection().date_next_work);
+    expect(due - Date.now()).toBeGreaterThan(10 * 1000);
+    expect(due - Date.now()).toBeLessThanOrEqual(20 * 1000);
 
-    await productBackfillFunction(req);
+    // The hourly cron leaves scheduled work alone
+    await expect(productBackfillFunction(req)).resolves.toEqual({ ran: false });
+    expect(store.connection()).toMatchObject({ stock_catchup: { status: "running" } });
 
-    expect(store.connection()).toMatchObject({ stock_catchup: { status: "done", refreshed: 3 } });
+    await expect(runBackgroundWork({ ...store.ctx, publicKey: PUBLIC_KEY }, "schedule", due + 1)).resolves.toEqual({ ran: true, next: null });
+
+    expect(store.connection()).toMatchObject({ stock_catchup: { status: "done", refreshed: 3 }, date_next_work: null });
     expect(variantStock(store, "v1")).toBe(3);
+  });
+
+  it("is scheduled on date_next_work, so an install with nothing to do runs nothing", () => {
+    expect(backgroundWorkConfig.model).toMatchObject({
+      events: ["connection.created", "connection.updated"],
+      conditions: { date_next_work: { $ne: null } },
+      schedule: { formula: "date_next_work" },
+    });
+    expect(productBackfillConfig.cron?.schedule).toBe("27 * * * *");
+  });
+
+  it("a scheduled run does nothing when the work was cleared or moved later", async () => {
+    const zohoApi = fakeZoho({ items: ZOHO_ITEMS });
+    const cleared = storeWith({ stock_catchup: RUNNING, date_next_work: null });
+    await expect(runBackgroundWork(cleared.ctx, "schedule")).resolves.toEqual({ ran: false });
+    const later = storeWith({ stock_catchup: RUNNING, date_next_work: new Date(Date.now() + 60000).toISOString() });
+    await expect(runBackgroundWork(later.ctx, "schedule")).resolves.toEqual({ ran: false });
+    expect(zohoApi.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("the hourly cron takes over a scheduled run that was lost", async () => {
+    fakeZoho({ items: ZOHO_ITEMS });
+    const store = storeWith({
+      stock_catchup: RUNNING,
+      webhook_public_key: PUBLIC_KEY,
+      webhook_checked_at: new Date().toISOString(),
+      date_next_work: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    });
+    await expect(runBackgroundWork({ ...store.ctx, publicKey: PUBLIC_KEY }, "cron")).resolves.toEqual({ ran: true, next: null });
+    expect(store.connection()).toMatchObject({ stock_catchup: { status: "done", refreshed: 3 } });
+  });
+
+  it("waits 15 minutes after a run that failed", async () => {
+    fakeZoho({ items: ZOHO_ITEMS });
+    const store = storeWith({
+      stock_catchup: RUNNING,
+      webhook_public_key: PUBLIC_KEY,
+      webhook_checked_at: new Date().toISOString(),
+      date_next_work: new Date(Date.now() - 1000).toISOString(),
+    });
+    vi.spyOn(store.swell, "get").mockImplementation(async (url: string) => {
+      if (url === "/connections") return { results: [store.connection()] };
+      throw new Error("boom");
+    });
+    await expect(runBackgroundWork({ ...store.ctx, publicKey: PUBLIC_KEY }, "schedule")).rejects.toThrow("boom");
+    expect(Date.parse(store.connection().date_next_work) - Date.now()).toBeGreaterThan(14 * 60 * 1000);
   });
 });

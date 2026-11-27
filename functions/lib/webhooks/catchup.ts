@@ -40,7 +40,7 @@ async function refreshPage(ctx: AppContext, zoho: ZohoClient, links: ItemLink[],
 }
 
 /**
- * One cron tick of the stock refresh that follows a webhook outage: every
+ * One batch of the stock refresh that follows a webhook outage: every
  * linked item Zoho tracks, in id order, until the deadline. Returns the job,
  * or null when none is running.
  */
@@ -56,7 +56,7 @@ export async function runStockCatchup(ctx: AppContext, deadline: number): Promis
     finish();
   } else {
     try {
-      // At least one page per tick, so the refresh always moves on.
+      // At least one page per batch, so the refresh always moves on.
       do {
         const page = await ctx.swell.get(LINKS, {
           where: { zoho_tracked: true, ...(next.cursor ? { id: { $gt: next.cursor } } : {}) },
@@ -71,7 +71,7 @@ export async function runStockCatchup(ctx: AppContext, deadline: number): Promis
         if (!(await refreshPage(ctx, zoho, links, next, deadline))) break;
       } while (Date.now() < deadline);
     } catch (error) {
-      // Picked up again on the next tick.
+      // Picked up again in the next batch.
       if (!(error instanceof ZohoRateLimitError)) throw error;
     }
   }

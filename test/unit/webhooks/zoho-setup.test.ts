@@ -261,7 +261,7 @@ describe("getWebhooksStatus rules", () => {
     expect(status.rules_error).toMatch(/Zoho is down/);
   });
 
-  it("asks the maintenance job to look again when the page sees an outdated webhook", async () => {
+  it("asks the background work to update them now when the page sees an outdated webhook", async () => {
     fakeZoho({
       webhooks: [{ webhook_id: "w2", entity: "inventory_adjustment", url: pageUrl("stock") }],
       workflows: [rule("r2", "inventory_adjustment", "w2")],
@@ -273,6 +273,7 @@ describe("getWebhooksStatus rules", () => {
     expect(status.rules![1]).toMatchObject({ status: "outdated", stale_webhook_ids: ["w2"] });
     expect(status.repair_error).toBe("needs_reconnect");
     expect(store.connection().webhook_checked_at).toBeNull();
+    expect(Date.parse(store.connection().date_next_work)).toBeLessThanOrEqual(Date.now());
   });
 });
 

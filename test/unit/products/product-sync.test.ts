@@ -235,6 +235,8 @@ describe("catalog sync", () => {
 
     await startProductSync(store.ctx);
     expect(store.connection().product_sync).toMatchObject({ status: "running", total: 3, processed: 0 });
+    // Starts right away through the scheduled background work
+    expect(Date.parse(store.connection().date_next_work)).toBeLessThanOrEqual(Date.now());
 
     const job = await runProductSyncBatch(store.ctx);
 

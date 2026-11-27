@@ -205,6 +205,10 @@
           "type": "date"
         }
       }
+    },
+    "date_next_work": {
+      "type": "date",
+      "description": "When the background work (catalog sync, webhook repair, stock refresh) runs next. Set while work is left and cleared when it's done; the background-work function runs at this time"
     }
   }
 }

@@ -1,4 +1,4 @@
-import { loadConnection, updateConnection, type Connection, type ProductSyncJob } from '../connection/store';
+import { loadConnection, updateConnection, workNow, type Connection, type ProductSyncJob } from '../connection/store';
 import { AppError, type AppContext } from '../swell-client';
 import { createZohoClient, ZohoRateLimitError } from '../zoho/client';
 import { syncProduct } from './sync';
@@ -21,7 +21,7 @@ async function saveJob(ctx: AppContext, connection: Connection, job: ProductSync
   await updateConnection(ctx.swell, ctx.appId, connection.id, { product_sync: { $set: job } });
 }
 
-/** Starts (or restarts) a full catalog sync; the cron job does the work. */
+/** Starts (or restarts) a full catalog sync; the background work runs it, starting now. */
 export async function startProductSync(ctx: AppContext): Promise<ProductSyncJob> {
   const connection = await loadConnection(ctx.swell, ctx.appId);
   if (connection?.status !== 'connected' || !connection.organization_id) {
@@ -45,11 +45,11 @@ export async function startProductSync(ctx: AppContext): Promise<ProductSyncJob>
     resume_at: null,
     note: null,
   };
-  await saveJob(ctx, connection, job);
+  await updateConnection(ctx.swell, ctx.appId, connection.id, { product_sync: { $set: job }, ...workNow() });
   return job;
 }
 
-/** One cron tick: syncs products in id order until the time budget runs out. */
+/** One batch: syncs products in id order until the time budget runs out. */
 export async function runProductSyncBatch(ctx: AppContext, now = Date.now()): Promise<ProductSyncJob | null> {
   const connection = await loadConnection(ctx.swell, ctx.appId);
   const job = jobOf(connection);
@@ -88,7 +88,7 @@ export async function runProductSyncBatch(ctx: AppContext, now = Date.now()): Pr
           next.created = (next.created ?? 0) + result.counts.created;
           next.linked = (next.linked ?? 0) + result.counts.linked;
           next.failed = (next.failed ?? 0) + result.counts.failed;
-          // Finish this product next tick; its done units are skipped then.
+          // Finish this product next batch; its done units are skipped then.
           if (result.incomplete) break;
         } catch (error) {
           if (!(error instanceof ZohoRateLimitError)) throw error;

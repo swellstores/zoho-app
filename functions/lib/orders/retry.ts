@@ -1,9 +1,13 @@
 import type { AppContext } from '../swell-client';
-import { createZohoClient, ZohoRateLimitError } from '../zoho/client';
-import { stateOf } from './state';
+import { createZohoClient, ZohoRateLimitError, type ZohoClient } from '../zoho/client';
+import { saveState, stateOf } from './state';
 import { OrderBusyError, OrderContinueError, syncOrder } from './sync';
 
-// Counted from the start of the cron run, which is killed at 10s like any
+// Failed orders are retried at their zoho_retry_at by functions/order-retry-due.ts.
+// The hourly cron (functions/order-retry.ts) catches the rest: orders held by a
+// run that was killed, and retries whose scheduled run was lost.
+
+// Counted from the start of the run, which is killed at 10s like any
 // function; each order run gets what is left.
 const TIME_BUDGET_MS = 5500;
 const MIN_RUN_MS = 1500;
@@ -11,6 +15,39 @@ const BATCH = 5;
 const CANDIDATES = 50;
 // A claim this old belongs to a run that died (see CLAIM_TTL_MS in ./sync).
 const STALE_CLAIM_MS = 2 * 60 * 1000;
+
+/** Whether an order's Zoho sync should be tried again now. */
+export function isRetryDue(order: Record<string, any>, appId: string, now = Date.now()): boolean {
+  const state = stateOf(order, appId);
+  const claimed = Date.parse(state.zoho_claimed_at ?? '');
+  // A run that was killed while holding the order.
+  if (claimed) return now - claimed >= STALE_CLAIM_MS;
+  // Failed, or stopped at its time budget, and due again.
+  return (state.zoho_status === 'error' || state.zoho_status === 'pending') && Date.parse(state.zoho_retry_at ?? '') <= now;
+}
+
+/**
+ * Retries one order at its scheduled retry time. Out of Zoho API calls, it
+ * moves the retry time past the limit, which schedules the next try.
+ */
+export async function retryOrderWhenDue(ctx: AppContext, zoho: ZohoClient, orderId: string, now = Date.now()): Promise<boolean> {
+  const order = await ctx.swell.get(`/orders/${orderId}`);
+  if (!order || !isRetryDue(order, ctx.appId, now)) return false;
+  try {
+    await syncOrder(ctx, zoho, orderId, { budgetMs: 8000 });
+  } catch (error) {
+    if (error instanceof ZohoRateLimitError) {
+      const wait = error.scope === 'day' ? 60 * 60 * 1000 : 60 * 1000;
+      await saveState(ctx, orderId, { zoho_retry_at: new Date(Date.now() + wait).toISOString() });
+      return false;
+    }
+    // Another run is on it right now, or this run used its time budget (and
+    // scheduled its continuation).
+    if (error instanceof OrderBusyError || error instanceof OrderContinueError) return false;
+    throw error;
+  }
+  return true;
+}
 
 /** Retries failed orders whose back-off has passed, oldest first. */
 export async function retryFailedOrders(ctx: AppContext, now = Date.now()): Promise<number> {
@@ -34,14 +71,7 @@ export async function retryFailedOrders(ctx: AppContext, now = Date.now()): Prom
     sort: 'date_created asc',
     limit: CANDIDATES,
   });
-  const due = (candidates?.results ?? []).filter((order: Record<string, any>) => {
-    const state = stateOf(order, ctx.appId);
-    const claimed = Date.parse(state.zoho_claimed_at ?? '');
-    // A run that was killed while holding the order.
-    if (claimed) return now - claimed >= STALE_CLAIM_MS;
-    // Failed, or stopped at its time budget, and due again.
-    return (state.zoho_status === 'error' || state.zoho_status === 'pending') && Date.parse(state.zoho_retry_at ?? '') <= now;
-  });
+  const due = (candidates?.results ?? []).filter((order: Record<string, any>) => isRetryDue(order, ctx.appId, now));
 
   let retried = 0;
   for (const order of due.slice(0, BATCH)) {

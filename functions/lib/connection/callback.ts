@@ -4,7 +4,7 @@ import { exchangeCode, revokeToken, ZohoOAuthError } from '../zoho/oauth';
 import { describeProblems, listOrganizations } from '../zoho/organizations';
 import { parseState, timingSafeEqual } from '../zoho/state';
 import { readConnectionSettings, saveConnectedOrganization } from './settings';
-import { loadConnection, toView, updateConnection, WEBHOOKS_UNSEEN, type Connection, type ConnectionView } from './store';
+import { loadConnection, toView, updateConnection, workNow, WEBHOOKS_UNSEEN, type Connection, type ConnectionView } from './store';
 
 export interface CallbackParams {
   code?: string;
@@ -110,9 +110,10 @@ export async function completeConnect(ctx: AppContext, params: CallbackParams): 
     has_books: only?.books ?? false,
     has_inventory: only?.inventory ?? false,
     ...((only?.organization_id ?? null) !== (connection.organization_id ?? null) ? WEBHOOKS_UNSEEN : {}),
-    // New permissions may have been granted: the maintenance job checks the webhooks again.
+    // New permissions may have been granted: the background work checks the webhooks again, now.
     webhook_repair_error: null,
     webhook_checked_at: null,
+    ...(organizations.length ? workNow() : {}),
     last_error: organizations.length
       ? null
       : `No Zoho Books or Zoho Inventory organization is available to this Zoho user. ${describeProblems(problems)}`.trim(),

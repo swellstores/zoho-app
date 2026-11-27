@@ -2,9 +2,9 @@ import type { AppContext } from './lib/swell-client';
 import { pruneEvents, retryStuckEvents } from './lib/webhooks/maintenance';
 
 export const config: SwellConfig = {
-  description: 'Retry unprocessed Zoho webhook calls and delete old ones',
+  description: 'Every hour: retry unprocessed Zoho webhook calls and delete old ones',
   cron: {
-    schedule: '*/10 * * * *',
+    schedule: '47 * * * *',
   },
 };
 

@@ -16,6 +16,7 @@ import {
   loadOrCreateConnection,
   toView,
   updateConnection,
+  workNow,
   type Connection,
   type ConnectionView,
 } from './store';
@@ -121,7 +122,8 @@ export async function selectOrganization(ctx: AppContext, organizationId: unknow
     organization_currency: org.currency_code ?? null,
     has_books: org.books,
     has_inventory: org.inventory,
-    ...(org.organization_id !== connection.organization_id ? WEBHOOKS_UNSEEN : {}),
+    // Another organization: the background work sets up its webhooks now
+    ...(org.organization_id !== connection.organization_id ? { ...WEBHOOKS_UNSEEN, ...workNow() } : {}),
   });
   await saveConnectedOrganization(ctx, updated);
   return toView(updated);

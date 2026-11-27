@@ -1,4 +1,4 @@
-import { loadConnection, updateConnection, type Connection, type StockCatchup } from '../connection/store';
+import { loadConnection, updateConnection, workNow, type Connection, type StockCatchup } from '../connection/store';
 import { AppError, type AppContext } from '../swell-client';
 import { createZohoClient } from '../zoho/client';
 import { TOKEN_HEADER, TOPIC_HEADER, webhookEndpoint, type WebhookEndpoint } from './endpoint';
@@ -90,9 +90,13 @@ export async function getWebhooksStatus(ctx: AppContext): Promise<WebhooksStatus
     readRules(ctx, connection, secret, endpoint),
   ]);
   Object.assign(status, rules);
-  // The maintenance job checks again on its next minute instead of next day.
-  if (rules.rules?.some((r) => r.stale_webhook_ids.length) && connection.webhook_checked_at) {
-    await updateConnection(ctx.swell, ctx.appId, connection.id, { webhook_checked_at: null });
+  // Outdated webhooks, e.g. after a new install: the background work updates
+  // them now instead of at its next daily check.
+  if (rules.rules?.some((r) => r.stale_webhook_ids.length) && (connection.webhook_checked_at || !connection.date_next_work)) {
+    await updateConnection(ctx.swell, ctx.appId, connection.id, {
+      webhook_checked_at: null,
+      ...(connection.date_next_work ? {} : workNow()),
+    });
   }
   status.failures = (failed?.results ?? []).map((e: Record<string, any>) => ({
     id: e.id,
@@ -155,7 +159,7 @@ export async function setUpZohoRule(ctx: AppContext, entity: unknown): Promise<R
         ...currentWebhooksPatch(connection, endpoint.publicKey, done),
         // A running stock rule pointed elsewhere: catch up on what it missed.
         ...(current.topic === 'stock' && current.status === 'outdated' && connection.stock_catchup?.status !== 'running'
-          ? stockCatchupPatch(connection)
+          ? { ...stockCatchupPatch(connection), ...workNow() }
           : {}),
       });
     }

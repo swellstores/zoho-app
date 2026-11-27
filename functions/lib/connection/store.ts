@@ -50,6 +50,8 @@ export interface Connection {
   webhook_repair_error?: 'needs_reconnect' | null;
   webhook_checked_at?: string | null;
   stock_catchup?: StockCatchup | null;
+  /** When the background work runs next (see ../background.ts); null when there is none */
+  date_next_work?: string | null;
 }
 
 /** Stock refresh from Zoho for every linked item after the webhooks were down. */
@@ -89,6 +91,9 @@ export async function updateConnection(
 ): Promise<Connection> {
   return swell.put(`${collection(appId)}/${id}`, patch);
 }
+
+/** Runs the background work (see ../background.ts) now, for work started outside it. */
+export const workNow = (now = Date.now()) => ({ date_next_work: new Date(now).toISOString() });
 
 /** Webhook calls seen so far, and the webhooks set up, belong to one Zoho organization. */
 export const WEBHOOKS_UNSEEN = {

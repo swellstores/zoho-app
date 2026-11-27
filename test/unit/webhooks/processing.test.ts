@@ -397,6 +397,14 @@ describe("webhook maintenance", () => {
     expect(store.events().map((e) => e.id)).toEqual(["old-waiting", "recent"]);
   });
 
+  it("keeps deleting in batches until the time budget, so an hourly run keeps up", async () => {
+    const store = createFakeStore({ connection: CONNECTED });
+    for (let i = 0; i < 60; i++) store.events().push({ id: `e${i}`, status: "processed", date_created: old(15 * 24 * 60) });
+
+    expect(await pruneEvents(store.ctx)).toBe(60);
+    expect(store.events()).toHaveLength(0);
+  });
+
   it("runs both from the maintenance cron", async () => {
     const store = createFakeStore({ connection: { status: "disconnected" } });
     store.events().push(

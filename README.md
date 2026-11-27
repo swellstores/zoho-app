@@ -20,7 +20,7 @@ Connects the store to one Zoho organization through the merchant's own Zoho API 
 Every product and variant is linked to a Zoho item: by SKU, or by an exact name when there is no SKU. Items that already exist in Zoho are linked without changes, and the product's Swell stock is set to Zoho's available quantity; missing ones are created for active products (each variant as its own item, named "Product — Variant"). Stock-tracked products become stock items in Zoho Inventory, with Swell's stock as opening stock, valued at the product's regular price. Later changes to a name, SKU or price are sent to Zoho; status changes are not. **Sync products** brings the existing catalog over in the background, with progress and a list of anything Zoho rejected. It does not refresh the stock of items that are already linked. Deleting a product in Swell leaves its Zoho item in place.
 
 - **Where you see it:** the **Products** card on the Zoho page.
-- **Built with:** `product-sync` (`product.created`, `.updated`, `.deleted`, and the same for variants), `product-backfill` (cron, every minute: works only while a catalog sync or a stock refresh runs), the app collection `item-links`.
+- **Built with:** `product-sync` (`product.created`, `.updated`, `.deleted`, and the same for variants), `background-work` (a model schedule on the connection's `date_next_work`: runs the catalog sync and the stock refresh in batches, only while one is in progress), `product-backfill` (cron, hourly: backup for a lost scheduled run), the app collection `item-links`.
 
 ### Customers
 
@@ -34,7 +34,7 @@ A customer becomes a Zoho contact with their first order, matched by email, with
 A placed order becomes a Zoho sales order, which reserves the stock. When the order is paid, an invoice is created from the sales order and the payment is recorded against it. Books-only organizations get the invoice and payment when the order is paid. Line prices, discounts and shipping are included; each line's tax is matched to the Zoho tax with the same rate. An order that can't be sent (for example, Zoho has no tax with that rate) waits with a clear message and is retried automatically.
 
 - **Where you see it:** the **Orders** card on the Zoho page (with **Retry now**), a **Zoho** column in the order list, and a **Zoho** tab on each order with links to its documents in Zoho.
-- **Built with:** `order-sync` (`order.submitted`, `order.paid`), `order-continue` (`order.updated`, finishes orders that need more than one run), `order-retry` (cron, every 10 minutes), the content view `content/orders.json`, and the order fields under `$app.zoho`.
+- **Built with:** `order-sync` (`order.submitted`, `order.paid`), `order-continue` (`order.updated`, finishes orders that need more than one run), `order-retry-due` (a model schedule on each failed order's `$app.zoho.zoho_retry_at`), `order-retry` (cron, hourly: orders held by a run that was killed, and lost scheduled retries), the content view `content/orders.json`, and the order fields under `$app.zoho`.
 
 ### Cancellations and refunds
 
@@ -51,7 +51,7 @@ A placed order becomes a Zoho sales order, which reserves the stock. When the or
 Zoho owns stock. When stock changes in Zoho (adjustments, purchase receives, transfer orders, sales return receives, and sales orders or invoices from other channels), the Swell stock of the items involved is set to Zoho's available-for-sale quantity within seconds. Units Swell has sold that Zoho hasn't recorded yet are held back. Stock changed directly in Swell outside orders (a return put back in stock, a manual adjustment) is set back to Zoho's number.
 
 - **Where you see it:** product stock in Swell, and the **Updates from Zoho** card on the Zoho page.
-- **Built with:** Zoho workflow rules with webhooks to the app's `zoho-webhook` function, stored in the app collection `webhook-events` and processed by `webhook-event` (`webhook-event.created`); `webhook-maintenance` (cron, every 10 minutes) retries and cleans them up; `stock-adjusted` (`product.stock_adjusted`) resets Swell-side changes.
+- **Built with:** Zoho workflow rules with webhooks to the app's `zoho-webhook` function, stored in the app collection `webhook-events` and processed by `webhook-event` (`webhook-event.created`); `webhook-maintenance` (cron, hourly) retries and cleans them up; `stock-adjusted` (`product.stock_adjusted`) resets Swell-side changes.
 
 ### Shipments from Zoho
 
@@ -64,10 +64,10 @@ When an order is shipped in Zoho, the Swell order gets a shipment with the carri
 
 The app reads the Zoho organization's workflow rules and shows, per Zoho module, whether the rule that sends updates to Swell is set up, missing, turned off or in need of an update. **Set up in Zoho** creates the missing ones and updates outdated ones; a rule turned off in Zoho has to be turned back on there. Manual setup steps, with the address and headers to use, are there too.
 
-If you install the app again, the rules keep working: within a few minutes the app points them at the new installation by itself, then refreshes Swell stock from Zoho for every linked item Zoho tracks, so changes made in between are not lost.
+If you install the app again, the rules keep working: the app points them at the new installation by itself, as soon as you open the Zoho page or otherwise within the hour, then refreshes Swell stock from Zoho for every linked item Zoho tracks, so changes made in between are not lost.
 
 - **Where you see it:** the **Updates from Zoho** card on the Zoho page.
-- **Built with:** the app page, through Zoho's webhook and workflow settings; `product-backfill` (cron, every minute) for the update after a reinstall.
+- **Built with:** the app page, through Zoho's webhook and workflow settings; `background-work` and the hourly `product-backfill` for the update after a reinstall.
 
 ---
 

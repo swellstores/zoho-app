@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import accountSyncFunction from "../../../functions/account-sync";
 import orderContinueFunction from "../../../functions/order-continue";
+import { config as orderRetryConfig } from "../../../functions/order-retry";
+import orderRetryDueFunction, { config as orderRetryDueConfig } from "../../../functions/order-retry-due";
 import orderSyncFunction from "../../../functions/order-sync";
 import { awaitsContinuation, continueOrder, MAX_CONTINUATIONS } from "../../../functions/lib/orders/continue";
 import { retryFailedOrders } from "../../../functions/lib/orders/retry";
@@ -621,6 +623,60 @@ describe("runs that stop early or die", () => {
 
     expect(await retryFailedOrders(store.ctx)).toBe(2);
     expect(zoho.salesorders.map((s) => s.reference_number).sort()).toEqual(["1001", "1002"]);
+  });
+});
+
+describe("order-retry-due (scheduled retry)", () => {
+  const retryReq = (store: ReturnType<typeof createFakeStore>, id = "o1") =>
+    createMockRequest({ data: { id }, swell: store.swell, store: { id: "swell-apps" }, appId: "zoho" });
+
+  it("is scheduled on the order's retry time while its sync failed or is unfinished", () => {
+    expect(orderRetryDueConfig.model).toMatchObject({
+      events: ["order.updated"],
+      conditions: { "$app.zoho.zoho_status": { $in: ["error", "pending"] } },
+      schedule: { formula: "$app.zoho.zoho_retry_at" },
+    });
+    expect(orderRetryConfig.cron?.schedule).toBe("37 * * * *");
+  });
+
+  it("retries a failed order at its retry time", async () => {
+    const zoho = fakeZoho({ taxes: TAXES });
+    const past = new Date(Date.now() - 1000).toISOString();
+    const store = setup({ orders: [order({ $app: { zoho: { zoho_status: "error", zoho_retry_at: past, zoho_attempts: 1 } } })] });
+
+    await orderRetryDueFunction(retryReq(store));
+
+    expect(zoho.salesorders).toHaveLength(1);
+    expect(stateOf(store)).toMatchObject({ zoho_status: "synced", zoho_retry_at: null });
+  });
+
+  it("does nothing before the retry time, or while order sync is off", async () => {
+    const zoho = fakeZoho({ taxes: TAXES });
+    const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const early = setup({ orders: [order({ $app: { zoho: { zoho_status: "error", zoho_retry_at: future } } })] });
+    await orderRetryDueFunction(retryReq(early));
+
+    const past = new Date(Date.now() - 1000).toISOString();
+    const off = setup({
+      orders: [order({ $app: { zoho: { zoho_status: "error", zoho_retry_at: past } } })],
+      settings: { sync: { orders: false } },
+    });
+    await orderRetryDueFunction(retryReq(off));
+
+    expect(zoho.salesorders).toHaveLength(0);
+  });
+
+  it("moves the retry time past a Zoho rate limit, which schedules the next try", async () => {
+    fakeZoho({ fail: () => jsonResponse({ code: 45, message: "exceeded the maximum number of requests per minute" }, 429) });
+    const past = new Date(Date.now() - 1000).toISOString();
+    const store = setup({ orders: [order({ $app: { zoho: { zoho_status: "error", zoho_retry_at: past, zoho_attempts: 1 } } })] });
+
+    await orderRetryDueFunction(retryReq(store));
+
+    const wait = Date.parse(stateOf(store).zoho_retry_at) - Date.now();
+    expect(wait).toBeGreaterThan(50 * 1000);
+    expect(wait).toBeLessThanOrEqual(60 * 1000);
+    expect(stateOf(store).zoho_claimed_at).toBeNull();
   });
 });
 
