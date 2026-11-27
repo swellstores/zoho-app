@@ -6,6 +6,8 @@ export const config: SwellConfig = {
     'Every hour: update the Zoho webhooks after a new install or a change in Zoho, and take over background work whose scheduled run was lost',
   cron: {
     schedule: '27 * * * *',
+    // Not run at all until the Zoho app credentials are filled in
+    conditions: { $settings: { connection: { client_id: { $empty: false } } } },
   },
 };
 

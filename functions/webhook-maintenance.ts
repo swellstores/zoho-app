@@ -5,6 +5,8 @@ export const config: SwellConfig = {
   description: 'Every hour: retry unprocessed Zoho webhook calls and delete old ones',
   cron: {
     schedule: '47 * * * *',
+    // Not run at all until the Zoho app credentials are filled in
+    conditions: { $settings: { connection: { client_id: { $empty: false } } } },
   },
 };
 
