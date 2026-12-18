@@ -1,6 +1,6 @@
 # Zoho Books & Inventory for Swell
 
-Keep your Swell store and Zoho in step, automatically. Products, customers, orders, payments, stock and shipments move between Swell and Zoho on their own, so your books and your inventory are always up to date and nobody has to copy anything by hand.
+Products, customers, orders, payments, stock and shipments move between Swell and Zoho on their own.
 
 Works with **Zoho Books**, **Zoho Inventory**, or both, in every Zoho region: zoho.com, zoho.eu, zoho.in, zoho.com.au, zoho.jp, zohocloud.ca, zoho.sa and zoho.uk.
 
@@ -11,12 +11,12 @@ Every product and variant in your Swell store gets a matching item in Zoho.
 - Items you already have in Zoho are found by SKU and linked, without changing them.
 - Missing items are created for you, each variant as its own item, with your current stock as the opening stock.
 - Change a name, SKU or price in Swell, and the Zoho item follows.
-- One **Sync products** button brings your whole existing catalog over, with live progress and a clear list of anything Zoho could not accept.
+- One **Sync products** button brings your whole existing catalog over, with progress and a list of anything Zoho could not accept.
 
 ## Every order in your books
 
 - **Placed orders** appear in Zoho as sales orders, which reserve the stock.
-- **Paid orders** get an invoice and the payment, ready for your accountant.
+- **Paid orders** get an invoice and the payment.
 - **Customers** become Zoho contacts with their first order, addresses included.
 - **Discounts, shipping and taxes** come along on every line. Each tax is matched to the Zoho tax with the same rate.
 - **Cancellations and refunds** are reversed in Zoho. An order canceled before it ships is undone as if it never happened. A shipped order that is refunded gets a credit note and the refund.
@@ -45,14 +45,14 @@ A guided page in your Swell dashboard takes you through the setup:
 
 ## Always know what's happening
 
-The Zoho page shows at a glance:
+The Zoho page shows:
 
 - the Zoho organization you're connected to;
 - catalog sync progress, and any product Zoho couldn't accept, with the reason;
 - orders waiting to be sent again, with a **Retry now** button;
 - whether each Zoho rule is set up, and when Zoho last sent an update.
 
-Orders that can't be sent right away, for example because a tax rate is missing in Zoho, are retried automatically, and the message tells you exactly what to fix.
+Orders that can't be sent right away, for example because a tax rate is missing in Zoho, are retried automatically, and the message says what to fix.
 
 ## Good to know
 

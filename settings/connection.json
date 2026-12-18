@@ -1,12 +1,11 @@
 {
   "$schema": "https://json.swell.store/setting.json",
   "label": "Step 1 · Zoho API client",
-  "description": "Register a Server-based Application once in the Zoho API Console of your data center, using the redirect URI shown on the Zoho page (sidebar → Zoho). Paste its Client ID and secret here, save, then press Connect on the Zoho page.",
+  "description": "Register a Server-based Application once in the Zoho API Console of your data center, using the redirect URI shown on the Zoho page (sidebar → Zoho). After you save its Client ID and secret here, press Connect on the Zoho page.",
   "fields": [
     {
       "id": "data_center",
       "label": "Zoho data center: the domain you sign in to Zoho at",
-      "description": "Where your Zoho account lives: the domain you sign in at.",
       "type": "select",
       "default": "us",
       "options": [
@@ -26,7 +25,6 @@
         {
           "id": "client_id",
           "label": "Client ID",
-          "description": "From your server-based client in the Zoho API Console.",
           "placeholder": "1000.XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
           "type": "short_text",
           "required": true
@@ -34,7 +32,7 @@
         {
           "id": "client_secret",
           "label": "Client secret",
-          "description": "From the same client. Changing it later requires connecting again.",
+          "description": "Changing it later requires connecting again.",
           "placeholder": "Shown next to the Client ID in the API Console",
           "type": "secret",
           "required": true
